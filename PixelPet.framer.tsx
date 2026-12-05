@@ -13,6 +13,11 @@
 // Photo (About): set the "Photo" property and LOOK renders it on her screen, dithered in her tones, with
 // the command she ran in the terminal. The same arrows, or PET, bring her back.
 //
+// Winter: set "Winter" to Auto and from Dec 1 to Jan 6 (the visitor's own date) she wears a beanie and a
+// scarf, snow falls on her screen and settles on the beanie until a pet shakes it off, and PET says the
+// winter message. Off by default; on Jan 7 she's back to normal by herself, and next December she dresses
+// again. On wears it all year, to preview it in the editor.
+//
 // Sound: uses `cuelume` (MIT) — synthesized Web Audio UI sounds, no files.
 // Loaded from the esm.sh CDN because Framer's package manager can't resolve a
 // bare "cuelume" specifier. Version is pinned; bump @0.2.2 to update.
@@ -201,6 +206,21 @@ const SHADED: (string | null)[][] = BODY.map((row, r) =>
         return t.base
     })
 )
+
+// ---- winter: her beanie and scarf, drawn on her own grid (from the catalogue, Winter 2026-27) ----
+const WINTER_MESSAGE = "HAPPY\nHOLIDAYS!"
+const SNOW = "#E9EDFF"
+const wear = (rows: string[], r0: number, ink: Record<string, string>): [number, number, string][] =>
+    rows.flatMap((row, i) => [...row].flatMap((ch, c): [number, number, string][] => (ink[ch] ? [[c, r0 + i, ink[ch]]] : [])))
+const WINTER_CLOTHES = [
+    // the beanie: her bulb pokes through, the ribbed cuff sits just above her eyes
+    ...wear(["    lm  md    ", "   lmmmmmmd   ", "  lmlmlmlmld  ", " dmdmdmdmdmdm "], 1, { l: "#D27BAC", m: C.heart, d: "#8E3F6C" }),
+    // the scarf, one cell wider than her on each side, its end hanging down on her right
+    ...wear(["pLppLppLppLppd", " pLppLppLppLd ", "           Lp ", "           pd ", "           dD "], 9, { L: C.peribright, p: C.peri, d: "#6074D7", D: "#4E63C7" }),
+]
+// where snow settles: the top of every column of the beanie that's open to the sky
+const SNOW_TOPS = [[4, 1], [5, 1], [8, 1], [9, 1], [3, 2], [10, 2], [2, 3], [11, 3]]
+const isWinter = (d: Date) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6) // Dec 1 to Jan 6
 
 // ---- moods: left without pets she snubs, then sulks; a pet brings her back.
 // The clock only runs while she's on screen, so time spent reading the rest
@@ -560,6 +580,8 @@ interface Props {
     doorShows: "once" | "always"
     photo?: string
     photoTones: keyof typeof PHOTO_TONES
+    winter: "off" | "auto" | "on"
+    winterMessage: string
 }
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
@@ -1037,6 +1059,13 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
     const runRef = useRef(0) // power bumps it, so a slide in flight knows it's been called off
     const [shot, setShot] = useState<"off" | "typing" | "rendering" | "on">("off")
     const [typed, setTyped] = useState(0)
+    // winter: dressed for it, by the visitor's date on Auto. The date is read in the browser, never while Framer
+    // pre-renders the page, so a page published in December still knows when it's January
+    const [inSeason, setInSeason] = useState(false)
+    useEffect(() => setInSeason(isWinter(new Date())), [])
+    const winter = props.winter === "on" || (props.winter === "auto" && inSeason)
+    const winterRef = useRef(winter)
+    winterRef.current = winter
 
     // Responsive by the component's OWN width (works with Framer's sizing /
     // breakpoints), stacking Peri above the terminal when it gets narrow.
@@ -1166,6 +1195,16 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
         }
         const cell = (gx: number, gy: number, oyPx: number, color: string) => {
             px(OX + gx * ART, oyPx + gy * ART, ART, ART, color)
+        }
+        // winter: the snow on her screen, how much has settled on her beanie (0-4 px) and what a hop knocked off
+        const snow = {
+            flakes: Array.from({ length: 44 }, () => ({
+                x: Math.random() * CW, y: Math.random() * CH, v: 0.008 + Math.random() * 0.018, ph: Math.random() * 6.3,
+                size: Math.random() < 0.3 ? 3 : 2,
+            })),
+            cap: 0,
+            chunks: [] as { born: number; x: number; y: number; vx: number }[],
+            hop: null as number | null,
         }
 
         const loop = (t: number) => {
@@ -1375,6 +1414,39 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
                             Math.max(0, a)
                         )
                     }
+                }
+            }
+
+            // winter: the beanie and scarf go on over her, after the hearts, so a pet's heart rises from behind
+            // the beanie instead of vanishing into it (when she sulks, her frown hides in the scarf). Snow
+            // settles on the beanie a pixel at a time until a hop shakes it off, and falls in front of it all.
+            if (winterRef.current) {
+                for (const [c, r, col] of WINTER_CLOTHES) cell(c, r, oyPx, col)
+                if (pet.hopStart != null && pet.hopStart !== snow.hop) {
+                    snow.hop = pet.hopStart
+                    if (snow.cap >= 1)
+                        for (let i = 0; i < 10; i++)
+                            snow.chunks.push({ born: t, x: OX + (2 + Math.random() * 10) * ART, y: OY + ART, vx: (Math.random() - 0.5) * 2 })
+                    snow.cap = 0
+                } else if (pet.hopStart == null) snow.cap = Math.min(4, snow.cap + dt / 4500)
+                const capH = Math.floor(snow.cap)
+                if (capH > 0) {
+                    for (const [c, r] of SNOW_TOPS) px(OX + c * ART, oyPx + r * ART - capH, ART, capH, SNOW, 0.95)
+                    px(OX + 6 * ART + 2, oyPx - Math.min(2, capH), 12, Math.min(2, capH), SNOW, 0.95) // a little on her bulb
+                }
+                for (const f of snow.flakes) {
+                    f.y += f.v * dt
+                    f.x += Math.sin(t / 900 + f.ph) * 0.12
+                    if (f.y > CH) {
+                        f.y = -4
+                        f.x = Math.random() * CW
+                    }
+                    px(Math.round(f.x), Math.round(f.y), f.size, f.size, SNOW, 0.85)
+                }
+                snow.chunks = snow.chunks.filter((k) => t - k.born < 900)
+                for (const k of snow.chunks) {
+                    const p = (t - k.born) / 900
+                    px(k.x + k.vx * p * 30, k.y + p * p * 70, 4, 3, SNOW, 1 - p)
                 }
             }
 
@@ -1948,7 +2020,7 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
                                             whiteSpace: "pre-line",
                                         }}
                                     >
-                                        {message}
+                                        {winter ? props.winterMessage : message}
                                     </div>
                                     <div
                                         style={{
@@ -2278,6 +2350,8 @@ PixelPet.defaultProps = {
     frontDoor: false,
     doorShows: "once",
     photoTones: "peri",
+    winter: "off",
+    winterMessage: WINTER_MESSAGE,
 }
 
 addPropertyControls(PixelPet, {
@@ -2316,6 +2390,21 @@ addPropertyControls(PixelPet, {
         defaultValue: "THX FOR\nVISITING!",
         displayTextArea: true,
         hidden: (p) => p.frontDoor,
+    },
+    winter: {
+        type: ControlType.Enum,
+        title: "Winter",
+        defaultValue: "off",
+        options: ["off", "auto", "on"],
+        optionTitles: ["Off", "Auto (Dec 1 to Jan 6)", "On"],
+        description: "A beanie, a scarf and snow. Auto follows the visitor's date",
+    },
+    winterMessage: {
+        type: ControlType.String,
+        title: "Winter message",
+        defaultValue: WINTER_MESSAGE,
+        displayTextArea: true,
+        hidden: (p) => p.frontDoor || p.winter === "off",
     },
     shellColor: {
         type: ControlType.Color,
