@@ -10,7 +10,12 @@
 // Preview) Peri covers the whole window until a visitor taps her screen; then her screen shows the page
 // and the camera pushes through the glass onto it. In the editor it shows as a small placeholder card.
 //
-// Photo (About): set the "Photo" property and LOOK renders it on her screen, dithered in her tones, with
+// Terminal: two tabs, about and log. A tab runs its command (whoami, log), typed out at a person's pace, and the
+// output boots in; Peri glances over at the terminal while it runs.
+// The about text is the "About" property (a blank line starts a new paragraph; empty leaves only the log), the
+// log is edited below. The prompt is ~ now that Peri lives on Home.
+//
+// Photo: set the "Photo" property and LOOK renders it on her screen, dithered in her tones, with
 // the command she ran in the terminal. The same arrows, or PET, bring her back.
 //
 // Winter: set "Winter" to Auto and from Dec 1 to Jan 6 (the visitor's own date) she wears a beanie and a
@@ -50,6 +55,19 @@ const LOG: { k: string; v: string }[] = [
 // Edit freely (or set to "" to hide it).
 const BIO = "// PERI.SYS v2.0: a pixel pet wired to a terminal. She idles, the log reports what I'm up to."
 
+// ---- the terminal: two commands, each behind a tab. The about text is the "About" property; this is its default
+const ABOUT =
+    "I design products where the data is dense and the stakes are real: three years of FinTech at aifinyo, from financing flows to the system under them.\n\nThese days I build what I design, in Figma first, then in code."
+const PATH = "~" // she lives on Home
+const TABS = [
+    { id: "about", cmd: "whoami" },
+    { id: "log", cmd: "log" },
+] as const
+type Tab = (typeof TABS)[number]["id"]
+// the rhythm of a command, in ms: the old output fades, the caret waits a beat, the letters come at a person's
+// pace (a little uneven), then a beat for Enter before the output boots in
+const TYPE = { fade: 200, wait: 300, letter: 120, enter: 360 }
+
 // ---- palette ----
 const C = {
     bg: "#050810",
@@ -61,7 +79,7 @@ const C = {
     heart: "#BF5E95",
 }
 
-// ---- her photo (About only): LOOK makes Peri glance that way, then she renders the photo onto her own
+// ---- her photo (the deck only, not the door): LOOK makes Peri glance that way, then she renders the photo onto her own
 // screen, dithered in her tones, and the terminal shows the command she ran. The photo comes from the
 // "Photo" property. The same arrow, or PET, brings her back.
 const PHOTO_FILE = "me.png" // what the terminal says she rendered
@@ -582,6 +600,8 @@ interface Props {
     photoTones: keyof typeof PHOTO_TONES
     winter: "off" | "auto" | "on"
     winterMessage: string
+    about: string
+    firstTab: Tab
 }
 
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
@@ -904,7 +924,7 @@ const CSS = `
 .pd-terminal {
     flex: none; width: 360px; overflow: hidden;
     background: #0a0d18; border-radius: 8px;
-    border: 1px solid rgba(89,175,177,0.15);
+    border: 2px solid rgba(89,175,177,0.15); /* 2px: on a dark page the shadow fades, so the edge holds the shape */
     box-shadow: 0 20px 60px rgba(0,0,0,0.4);
     font-family: ${MONO};
 }
@@ -913,7 +933,32 @@ const CSS = `
     background: #0a0d18; color: #D8DBE8;
     border-bottom: 1px solid rgba(89,175,177,0.1);
 }
-.pd-body { padding: 20px 20px 24px; background: #12162a; min-height: 240px; font-size: 14px; line-height: 1.7; }
+.pd-body {
+    padding: 20px 20px 24px; background: #12162a; min-height: 240px; font-size: 14px; line-height: 1.7;
+    display: grid; align-content: start;
+}
+/* every tab's output sits in the same place; the closed ones keep the box their height, unseen */
+.pd-panel { grid-area: 1 / 1; min-width: 0; }
+.pd-panel.pd-off { visibility: hidden; }
+.pd-panel.pd-fading { opacity: 0; transition: opacity .2s ease; }
+.pd-panel > .pd-pending { visibility: hidden; animation: none; }
+.pd-p { margin: 0; color: #FAFAFC; white-space: pre-line; }
+.pd-p + .pd-p { margin-top: 10px; }
+.pd-tabs { display: flex; gap: 4px; margin-left: 14px; transition: opacity 1.2s ease; }
+.pd-tab {
+    font: inherit; font-size: 14px; line-height: 1.5; color: #8B90A0;
+    background: none; border: 0; border-radius: 6px; padding: 3px 10px; cursor: pointer;
+    transition: color .2s ease, background .2s ease;
+}
+.pd-tab:hover { color: #D8DBE8; }
+.pd-tab.pd-tab-on { color: #FAFAFC; background: rgba(89,175,177,0.1); cursor: default; }
+.pd-tab:focus-visible { outline: 2px solid ${C.teal}; outline-offset: 1px; }
+/* asleep the terminal is off, and so are its tabs: none lit, nothing to press. They dim with the screen */
+.pd-asleep .pd-tabs { opacity: 0.4; }
+.pd-tab:disabled, .pd-tab.pd-tab-on:disabled { color: #8B90A0; background: none; cursor: default; }
+.pd-asleep .pd-tab { transition-duration: 1.2s; }
+/* while a command is typed the caret holds still, the way it does in a terminal */
+.pd-caret.pd-solid { animation: none; }
 .pd-prompt { display: flex; gap: 8px; margin-bottom: 12px; }
 .pd-prompt.pd-trail { margin-top: 14px; margin-bottom: 0; }
 .pd-path { color: ${C.teal}; }
@@ -927,7 +972,7 @@ const CSS = `
 }
 @keyframes pdBlink { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
 
-.pd-body > * { animation: pdBootIn 0.32s ease both; }
+.pd-panel > * { animation: pdBootIn 0.32s ease both; }
 /* her photo: the command she ran, the dither working, then done */
 .pd-prompt.pd-render { margin-top: 14px; margin-bottom: 2px; }
 .pd-prompt.pd-after { margin-top: 12px; margin-bottom: 0; }
@@ -1003,7 +1048,7 @@ html.pd-door-lock, html.pd-door-lock body { overflow: hidden; }
 .pd-door-clone { position: absolute; left: 50%; top: 50%; overflow: hidden; pointer-events: none; transform-origin: 50% 50%; }
 `
 
-// Peri herself: the deck with the terminal (About), or, given `door`, the front door's device on its own
+// Peri herself: the deck with the terminal (Home), or, given `door`, the front door's device on its own
 function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElement | null } }) {
     const {
         message,
@@ -1066,6 +1111,17 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
     const winter = props.winter === "on" || (props.winter === "auto" && inSeason)
     const winterRef = useRef(winter)
     winterRef.current = winter
+    // the terminal: whose output is up, the command being typed (null while none is) and the output fading out
+    // before it. `runs` bumps when a command finishes, so its output boots in again
+    const paras = (props.about || "").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean)
+    const tabs = paras.length ? TABS : TABS.filter((x) => x.id === "log")
+    const [tabPick, setTab] = useState<Tab>(props.firstTab === "log" ? "log" : "about")
+    useEffect(() => setTab(props.firstTab === "log" ? "log" : "about"), [props.firstTab])
+    const tab: Tab = tabs.some((x) => x.id === tabPick) ? tabPick : "log"
+    const [typing, setTyping] = useState<{ cmd: string; n: number } | null>(null)
+    const [fading, setFading] = useState<Tab | null>(null) // the output on its way out
+    const [runs, setRuns] = useState(0)
+    const termRun = useRef(0)
 
     // Responsive by the component's OWN width (works with Framer's sizing /
     // breakpoints), stacking Peri above the terminal when it gets narrow.
@@ -1656,6 +1712,46 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
             if (sideRef.current === 0) showPhoto(dir)
             else bringHerBack(dir, true)
         })
+    // a tab runs its command: the tab lights at once, the old output fades, then the command is typed at the top
+    // and the output boots in. Peri glances over at the terminal until it has
+    const runCommand = async (next: Tab) => {
+        if (next === tab && !typing && !fading) return
+        if (asleep) return // the terminal is off; its tabs are too
+        const id = ++termRun.current
+        setTab(next)
+        const cmd = TABS.find((x) => x.id === next)!.cmd
+        const pet = petRef.current
+        if (pet && !pet.asleep && !stacked && sideRef.current === 0 && !busyRef.current)
+            lookAt(pet, 1, performance.now() + TYPE.fade + TYPE.wait + cmd.length * TYPE.letter + TYPE.enter + 400)
+        // a command already being typed is simply replaced; otherwise the output on screen fades first
+        if (!typing) {
+            if (!fading) setFading(tab)
+            await pause(TYPE.fade)
+            if (id !== termRun.current) return
+        }
+        setFading(null)
+        setTyping({ cmd, n: 0 })
+        await pause(TYPE.wait)
+        for (let i = 1; i <= cmd.length; i++) {
+            if (id !== termRun.current) return
+            setTyping({ cmd, n: i })
+            await pause(TYPE.letter * (0.75 + Math.random() * 0.5))
+        }
+        await pause(TYPE.enter)
+        if (id !== termRun.current) return
+        setTyping(null)
+        setRuns((n) => n + 1)
+    }
+    // arrow keys move between the tabs, the way tabs do
+    const onTabKey = (e: { key: string; preventDefault: () => void }) => {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return
+        e.preventDefault()
+        const i = tabs.findIndex((x) => x.id === tab)
+        const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]
+        document.getElementById(`${uid}-tab-${next.id}`)?.focus()
+        runCommand(next.id)
+    }
+
     // power key: OFF puts her to sleep and the terminal goes dark; ON wakes
     // her, replays the log boot and starts her mood clock fresh
     const onPower = () =>
@@ -1853,65 +1949,80 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
         door.onDone()
     }
 
-    // term-body children, in order, each with a staggered boot-in delay
+    // the terminal's body: one panel per tab, stacked in one place so the box keeps the height of the taller one
+    // and doesn't jump between tabs. Each panel boots in with a stagger; only the open one is seen
     const step = 55
-    const bodyRows: ReactNode[] = [
-        <div className="pd-prompt" style={{ animationDelay: "0ms" }} key="cmd">
-            <span className="pd-path">~/about</span>
-            <span style={{ color: arrowColor }}>&gt;</span>
-            <span className="pd-cmd">log</span>
-        </div>,
-        ...LOG.map((row, idx) => (
-            <div
-                className="pd-row"
-                style={{ animationDelay: `${(idx + 1) * step}ms` }}
-                key={row.k}
-            >
-                <span className="pd-k">{row.k}</span>
-                <span className="pd-v">{row.v}</span>
-            </div>
-        )),
-        // while her photo is up, the terminal shows what she ran to make it
-        ...(shot === "off"
-            ? [
-                  <div
-                      className="pd-prompt pd-trail"
-                      style={{ animationDelay: `${(LOG.length + 1) * step}ms` }}
-                      key="trail"
-                  >
-                      <span className="pd-path">~/about</span>
-                      <span style={{ color: arrowColor }}>&gt;</span>
-                      <span className="pd-caret" />
-                  </div>,
-              ]
+    const arrow = <span style={{ color: arrowColor }}>&gt;</span>
+    const line = (key: string, cls: string, delay: number | null, children: ReactNode) => (
+        <div className={"pd-prompt" + cls} style={delay == null ? undefined : { animationDelay: `${delay}ms` }} key={key}>
+            <span className="pd-path">{PATH}</span>
+            {arrow}
+            {children}
+        </div>
+    )
+    const caretLine = (key: string, cls: string, delay: number | null) => line(key, cls, delay, <span className="pd-caret" />)
+    // `pending`: the output is laid out but unseen while its command is typed, so the box never changes height
+    const output = (id: Tab, pending: boolean): ReactNode[] => {
+        const cls = pending ? " pd-pending" : ""
+        return id === "log"
+            ? LOG.map((row, idx) => (
+                  <div className={"pd-row" + cls} style={{ animationDelay: `${(idx + 1) * step}ms` }} key={`${runs}-${row.k}`}>
+                      <span className="pd-k">{row.k}</span>
+                      <span className="pd-v">{row.v}</span>
+                  </div>
+              ))
+            : paras.map((para, idx) => (
+                  <p className={"pd-p" + cls} style={{ animationDelay: `${(idx + 1) * step}ms` }} key={`${runs}-p${idx}`}>
+                      {para}
+                  </p>
+              ))
+    }
+    // while her photo is up, the open panel ends with what she ran to make it
+    const renderRows: ReactNode[] = [
+        line("render", " pd-render", null, <span className="pd-cmd">{`render ${PHOTO_FILE}`.slice(0, typed)}</span>),
+        ...(shot === "typing"
+            ? []
             : [
-                  <div className="pd-prompt pd-render" key="render">
-                      <span className="pd-path">~/about</span>
-                      <span style={{ color: arrowColor }}>&gt;</span>
-                      <span className="pd-cmd">{`render ${PHOTO_FILE}`.slice(0, typed)}</span>
+                  <div className="pd-row" key="dither">
+                      <span className="pd-k" />
+                      <span className="pd-v">
+                          {shot === "on" ? "dithering… " : <span className="pd-busy">dithering</span>}
+                          {shot === "on" ? <span className="pd-done">done</span> : null}
+                      </span>
                   </div>,
-                  ...(shot === "typing"
-                      ? []
-                      : [
-                            <div className="pd-row" key="dither">
-                                <span className="pd-k" />
-                                <span className="pd-v">
-                                    {shot === "on" ? "dithering… " : <span className="pd-busy">dithering</span>}
-                                    {shot === "on" ? <span className="pd-done">done</span> : null}
-                                </span>
-                            </div>,
-                        ]),
-                  ...(shot === "on"
-                      ? [
-                            <div className="pd-prompt pd-after" key="after">
-                                <span className="pd-path">~/about</span>
-                                <span style={{ color: arrowColor }}>&gt;</span>
-                                <span className="pd-caret" />
-                            </div>,
-                        ]
-                      : []),
               ]),
+        ...(shot === "on" ? [caretLine("after", " pd-after", null)] : []),
     ]
+    const shown = fading ?? tab
+    const panel = (x: (typeof TABS)[number]) => {
+        const on = x.id === shown
+        const t = on && !fading ? typing : null
+        const out = output(x.id, !!t)
+        return (
+            <div
+                key={x.id}
+                id={`${uid}-panel-${x.id}`}
+                className={"pd-panel" + (on ? "" : " pd-off") + (x.id === fading ? " pd-fading" : "")}
+                role={tabs.length > 1 ? "tabpanel" : undefined}
+                aria-labelledby={tabs.length > 1 ? `${uid}-tab-${x.id}` : undefined}
+                aria-hidden={on ? undefined : true}
+            >
+                {line(
+                    "cmd",
+                    "",
+                    0,
+                    <span className="pd-cmd">
+                        {t ? x.cmd.slice(0, t.n) : x.cmd}
+                        {t ? <span className="pd-caret pd-solid" /> : null}
+                    </span>
+                )}
+                {out}
+                {on && shot !== "off" && !t
+                    ? renderRows
+                    : caretLine(`trail-${runs}`, " pd-trail" + (t ? " pd-pending" : ""), (out.length + 1) * step)}
+            </div>
+        )
+    }
 
     const device = (
         <>
@@ -2234,9 +2345,30 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
                             <polyline points="4 17 10 11 4 5" />
                             <line x1="12" x2="20" y1="19" y2="19" />
                         </svg>
+                        {tabs.length > 1 ? (
+                            <div className="pd-tabs" role="tablist" aria-label="Terminal">
+                                {tabs.map((x) => (
+                                    <button
+                                        key={x.id}
+                                        id={`${uid}-tab-${x.id}`}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={x.id === tab}
+                                        aria-controls={`${uid}-panel-${x.id}`}
+                                        tabIndex={x.id === tab ? 0 : -1}
+                                        disabled={asleep}
+                                        className={"pd-tab" + (x.id === tab ? " pd-tab-on" : "")}
+                                        onClick={() => runCommand(x.id)}
+                                        onKeyDown={onTabKey}
+                                    >
+                                        {x.id}
+                                    </button>
+                                ))}
+                            </div>
+                        ) : null}
                     </div>
                     <div className="pd-body" key={boot}>
-                        {asleep ? null : bodyRows}
+                        {asleep ? null : tabs.map(panel)}
                     </div>
                 </div>
             </div>
@@ -2352,6 +2484,8 @@ PixelPet.defaultProps = {
     photoTones: "peri",
     winter: "off",
     winterMessage: WINTER_MESSAGE,
+    about: ABOUT,
+    firstTab: "about",
 }
 
 addPropertyControls(PixelPet, {
@@ -2383,6 +2517,22 @@ addPropertyControls(PixelPet, {
         options: Object.keys(PHOTO_TONES),
         optionTitles: ["Peri", "Five"],
         hidden: (p) => p.frontDoor || !p.photo,
+    },
+    about: {
+        type: ControlType.String,
+        title: "About",
+        defaultValue: ABOUT,
+        displayTextArea: true,
+        description: "whoami in the terminal. A blank line starts a new paragraph; empty leaves only the log",
+        hidden: (p) => p.frontDoor,
+    },
+    firstTab: {
+        type: ControlType.Enum,
+        title: "Opens on",
+        defaultValue: "about",
+        options: ["about", "log"],
+        optionTitles: ["About", "Log"],
+        hidden: (p) => p.frontDoor || !p.about,
     },
     message: {
         type: ControlType.String,
