@@ -915,26 +915,27 @@ const CSS = `
 
 /* asleep: the terminal goes dark */
 .pd-terminal, .pd-body { transition: background 1.2s ease, border-color 1.2s ease; }
-.pd-asleep .pd-body { background: #070912; }
-.pd-asleep .pd-terminal { border-color: rgba(89,175,177,0.07); }
+.pd-asleep .pd-body { background: #0C0E15; } /* grey-lavender 950: the body sinks to the page */
+.pd-asleep .pd-terminal { border-color: #13151F; } /* grey-lavender 900: no teal while the power's off */
 
 .pd-cable-h { flex: none; display: block; }
 .pd-cable-v { display: none; }
 
 .pd-terminal {
     flex: none; width: 360px; overflow: hidden;
-    background: #0a0d18; border-radius: 8px;
-    border: 2px solid rgba(89,175,177,0.15); /* 2px: on a dark page the shadow fades, so the edge holds the shape */
+    background: #0C0E15; border-radius: 8px;
+    /* teal 950, solid: the frame stays in the cable's teal family. 2px: on a dark page the shadow fades, so the edge holds the shape */
+    border: 2px solid #0C2627;
     box-shadow: 0 20px 60px rgba(0,0,0,0.4);
     font-family: ${MONO};
 }
 .pd-toolbar {
     display: flex; align-items: center; padding: 12px 16px;
-    background: #0a0d18; color: #D8DBE8;
-    border-bottom: 1px solid rgba(89,175,177,0.1);
+    background: #0C0E15; color: #D8DBE8; /* grey-lavender 950, the page's own color */
+    border-bottom: 1px solid #0C2627; /* teal 950, like the frame */
 }
 .pd-body {
-    padding: 20px 20px 24px; background: #12162a; min-height: 240px; font-size: 14px; line-height: 1.7;
+    padding: 20px 20px 24px; background: #13151F; min-height: 240px; font-size: 14px; line-height: 1.7; /* grey-lavender 900 */
     display: grid; align-content: start;
 }
 /* every tab's output sits in the same place; the closed ones keep the box their height, unseen */
