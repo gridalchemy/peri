@@ -70,7 +70,8 @@ const TYPE = { fade: 200, wait: 300, letter: 120, enter: 360 }
 
 // ---- palette ----
 const C = {
-    bg: "#050810",
+    bg: "#050810", // her screen's black: part of the device, not the page
+    page: "#0C0E15", // the portfolio's page, grey-lavender 950: the terminal's toolbar, the door and its cover match it
     teal: "#59AFB1",
     tlight: "#7FD0D2",
     tdark: "#3E8385",
@@ -612,7 +613,7 @@ const PUSH_MS = 1300
 // Styles are written into the page raw (dangerouslySetInnerHTML): rendered as text on Framer's server, React
 // escapes their quotes, and inside a <style> tag `&quot;` is read literally, so a rule like content: "" breaks
 // until the scripts load
-const COVER_CSS = `body::after { content: ""; position: fixed; inset: 0; z-index: 2147483646; background: #050810; }`
+const COVER_CSS = `body::after { content: ""; position: fixed; inset: 0; z-index: 2147483646; background: ${C.page}; }`
 // how far into the push the live page starts taking over (the copy is ~1% from its final size by then)
 const HANDOVER_AT = 0.84
 
@@ -915,7 +916,7 @@ const CSS = `
 
 /* asleep: the terminal goes dark */
 .pd-terminal, .pd-body { transition: background 1.2s ease, border-color 1.2s ease; }
-.pd-asleep .pd-body { background: #0C0E15; } /* grey-lavender 950: the body sinks to the page */
+.pd-asleep .pd-body { background: ${C.page}; } /* the body sinks to the page */
 .pd-asleep .pd-terminal { border-color: #13151F; } /* grey-lavender 900: no teal while the power's off */
 
 .pd-cable-h { flex: none; display: block; }
@@ -923,7 +924,7 @@ const CSS = `
 
 .pd-terminal {
     flex: none; width: 360px; overflow: hidden;
-    background: #0C0E15; border-radius: 8px;
+    background: ${C.page}; border-radius: 8px;
     /* teal 950, solid: the frame stays in the cable's teal family. 2px: on a dark page the shadow fades, so the edge holds the shape */
     border: 2px solid #0C2627;
     box-shadow: 0 20px 60px rgba(0,0,0,0.4);
@@ -931,7 +932,7 @@ const CSS = `
 }
 .pd-toolbar {
     display: flex; align-items: center; padding: 12px 16px;
-    background: #0C0E15; color: #D8DBE8; /* grey-lavender 950, the page's own color */
+    background: ${C.page}; color: #D8DBE8; /* the page's own color */
     border-bottom: 1px solid #0C2627; /* teal 950, like the frame */
 }
 .pd-body {
@@ -1004,10 +1005,10 @@ const CSS = `
 /* the scrollbar's space is kept while scrolling is locked, so the page doesn't shift when she lets you in */
 html.pd-door-lock { scrollbar-gutter: stable; }
 html.pd-door-lock, html.pd-door-lock body { overflow: hidden; }
-.pd-door { position: fixed; inset: 0; z-index: 9999; background: #050810; overflow: hidden; }
+.pd-door { position: fixed; inset: 0; z-index: 9999; background: ${C.page}; overflow: hidden; }
 .pd-door-stage {
     position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-    background: radial-gradient(circle at 50% 42%, rgba(89,175,177,0.14), rgba(5,8,16,0) 62%), #050810;
+    background: radial-gradient(circle at 50% 42%, rgba(89,175,177,0.14), rgba(12,14,21,0) 62%), ${C.page};
 }
 /* she shrinks to fit small windows; the push measures what is on screen, so it follows */
 .pd-door-deck { transform: scale(var(--fit, 1)); }
@@ -1862,7 +1863,7 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
         if (main) {
             const clone = main.cloneNode(true) as HTMLElement
             const body = getComputedStyle(document.body)
-            const bg = body.backgroundColor === "rgba(0, 0, 0, 0)" || body.backgroundColor === "transparent" ? C.bg : body.backgroundColor
+            const bg = body.backgroundColor === "rgba(0, 0, 0, 0)" || body.backgroundColor === "transparent" ? C.page : body.backgroundColor
             clone.classList.add("pd-door-clone")
             clone.setAttribute("aria-hidden", "true")
             Object.assign(clone.style, {
@@ -2439,7 +2440,7 @@ function FrontDoor(props: Props) {
                     ...props.style,
                     display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10,
                     padding: 16, boxSizing: "border-box", textAlign: "center",
-                    background: "#0a0d18", border: "1px dashed rgba(89,175,177,0.45)", borderRadius: 12,
+                    background: "#13151F", border: "1px dashed rgba(89,175,177,0.45)", borderRadius: 12,
                 }}
             >
                 <div style={{ fontFamily: FONT, fontSize: 10, letterSpacing: 2, color: C.teal }}>PERI · FRONT DOOR</div>
