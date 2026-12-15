@@ -1,6 +1,6 @@
 # peri
 
-> `// PERI.SYS v2.0: a pixel pet wired to a terminal. She idles, the log reports what I'm up to.`
+> `// PERI.SYS v2.0: a pixel pet wired to a terminal. Pet her, or ask the terminal about me.`
 
 A tiny retro Tamagotchi-style desk companion. Peri is drawn pixel-by-pixel on a `<canvas>`; she breathes, blinks, looks around, and reacts when you pet her. Leave her alone and she snubs, then sulks: the five dots on her screen are her mood meter. The power key puts her to sleep.
 
