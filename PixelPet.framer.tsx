@@ -10,7 +10,8 @@
 // Preview) Peri covers the whole window until a visitor taps her screen; then her screen shows the page
 // and the camera pushes through the glass onto it. In the editor it shows as a small placeholder card.
 //
-// Terminal: three tabs, about, log and principles. A tab runs its command (whoami, log, cat principles.txt), typed
+// Terminal: three tabs, about, principles and log: who I am, how I work, what I'm doing now, so the one that changes
+// most comes last. A tab runs its command (whoami, cat principles.txt, log), typed
 // out at a person's pace, and the output boots in; Peri glances over at the terminal while it runs.
 // The about text is the "About" property (a blank line starts a new paragraph), the principles are the "Principles"
 // property (one per line); leave either empty and its tab goes. The log is edited below. The prompt is ~ now that
@@ -67,13 +68,13 @@ Edge cases are the design.
 Ready means checked, not just finished.
 Figma or code, whichever the team trusts.`
 const PATH = "~" // she lives on Home
-type Tab = "about" | "log" | "principles"
+type Tab = "about" | "principles" | "log"
 // `keys`: how many letters are typed before the Tab key fills in the rest, the way a shell completes a file name
 // ("cat pr" + Tab), so a long command takes no longer than a short one
 const TABS: { id: Tab; cmd: string; keys?: number }[] = [
     { id: "about", cmd: "whoami" },
-    { id: "log", cmd: "log" },
     { id: "principles", cmd: "cat principles.txt", keys: 6 },
+    { id: "log", cmd: "log" },
 ]
 // the rhythm of a command, in ms: the old output fades, the caret waits a beat, the letters come at a person's
 // pace (a little uneven), a beat for Tab where the command is completed, then one for Enter before the output boots in
@@ -2582,8 +2583,8 @@ addPropertyControls(PixelPet, {
         type: ControlType.Enum,
         title: "Opens on",
         defaultValue: "about",
-        options: ["about", "log", "principles"],
-        optionTitles: ["About", "Log", "Principles"],
+        options: ["about", "principles", "log"],
+        optionTitles: ["About", "Principles", "Log"],
         hidden: (p) => p.frontDoor || (!p.about && !p.principles),
     },
     message: {
