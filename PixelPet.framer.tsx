@@ -10,10 +10,11 @@
 // Preview) Peri covers the whole window until a visitor taps her screen; then her screen shows the page
 // and the camera pushes through the glass onto it. In the editor it shows as a small placeholder card.
 //
-// Terminal: two tabs, about and log. A tab runs its command (whoami, log), typed out at a person's pace, and the
-// output boots in; Peri glances over at the terminal while it runs.
-// The about text is the "About" property (a blank line starts a new paragraph; empty leaves only the log), the
-// log is edited below. The prompt is ~ now that Peri lives on Home.
+// Terminal: three tabs, about, log and principles. A tab runs its command (whoami, log, cat principles.txt), typed
+// out at a person's pace, and the output boots in; Peri glances over at the terminal while it runs.
+// The about text is the "About" property (a blank line starts a new paragraph), the principles are the "Principles"
+// property (one per line); leave either empty and its tab goes. The log is edited below. The prompt is ~ now that
+// Peri lives on Home. The terminal keeps one height whatever it shows, so the toy beside it never moves.
 //
 // Photo: set the "Photo" property and LOOK renders it on her screen, dithered in her tones, with
 // the command she ran in the terminal. The same arrows, or PET, bring her back.
@@ -53,20 +54,30 @@ const LOG: { k: string; v: string }[] = [
 
 // One-line "what is this" caption under the deck. Comment style, techy/minimal.
 // Edit freely (or set to "" to hide it).
-const BIO = "// PERI.SYS v2.0: a pixel pet wired to a terminal. She idles, the log reports what I'm up to."
+const BIO = "// PERI.SYS v2.0: a pixel pet wired to a terminal. Pet her, or ask the terminal about me."
 
-// ---- the terminal: two commands, each behind a tab. The about text is the "About" property; this is its default
+// ---- the terminal: three commands, each behind a tab. The about text and the principles are properties; these are
+// their defaults
 const ABOUT =
     "I design products where the data is dense and the stakes are real: three years of FinTech at aifinyo, from financing flows to the system under them.\n\nThese days I build what I design, in Figma first, then in code."
+const PRINCIPLES = `Calm over clever.
+Collect nothing you don't need.
+Cut the feature before you explain it.
+Edge cases are the design.
+Ready means checked, not just finished.
+Figma or code, whichever the team trusts.`
 const PATH = "~" // she lives on Home
-const TABS = [
+type Tab = "about" | "log" | "principles"
+// `keys`: how many letters are typed before the Tab key fills in the rest, the way a shell completes a file name
+// ("cat pr" + Tab), so a long command takes no longer than a short one
+const TABS: { id: Tab; cmd: string; keys?: number }[] = [
     { id: "about", cmd: "whoami" },
     { id: "log", cmd: "log" },
-] as const
-type Tab = (typeof TABS)[number]["id"]
+    { id: "principles", cmd: "cat principles.txt", keys: 6 },
+]
 // the rhythm of a command, in ms: the old output fades, the caret waits a beat, the letters come at a person's
-// pace (a little uneven), then a beat for Enter before the output boots in
-const TYPE = { fade: 200, wait: 300, letter: 120, enter: 360 }
+// pace (a little uneven), a beat for Tab where the command is completed, then one for Enter before the output boots in
+const TYPE = { fade: 200, wait: 300, letter: 120, tab: 140, enter: 360 }
 
 // ---- palette ----
 const C = {
@@ -602,6 +613,7 @@ interface Props {
     winter: "off" | "auto" | "on"
     winterMessage: string
     about: string
+    principles: string
     firstTab: Tab
 }
 
@@ -923,7 +935,11 @@ const CSS = `
 .pd-cable-v { display: none; }
 
 .pd-terminal {
-    flex: none; width: 360px; overflow: hidden;
+    /* the text: its size, the space under a command, between paragraphs, principles and log rows, and the log's first column */
+    --t-size: 15px; --t-cmd: 20px; --t-para: 14px; --t-item: 14px; --t-row: 14px; --t-key: 92px;
+    /* 416px fills her 850px layer edge to edge, with each principle on a line of its own; a tighter layer takes it
+       back to 360 before the deck stacks */
+    flex: 0 1 416px; min-width: 360px; box-sizing: border-box; overflow: hidden;
     background: ${C.page}; border-radius: 8px;
     /* teal 950, solid: the frame stays in the cable's teal family. 2px: on a dark page the shadow fades, so the edge holds the shape */
     border: 2px solid #0C2627;
@@ -936,16 +952,24 @@ const CSS = `
     border-bottom: 1px solid #0C2627; /* teal 950, like the frame */
 }
 .pd-body {
-    padding: 20px 20px 24px; background: #13151F; min-height: 240px; font-size: 14px; line-height: 1.7; /* grey-lavender 900 */
+    padding: 20px 20px 24px; background: #13151F; min-height: 240px; font-size: var(--t-size); line-height: 1.65; /* grey-lavender 900 */
     display: grid; align-content: start;
 }
 /* every tab's output sits in the same place; the closed ones keep the box their height, unseen */
 .pd-panel { grid-area: 1 / 1; min-width: 0; }
 .pd-panel.pd-off { visibility: hidden; }
 .pd-panel.pd-fading { opacity: 0; transition: opacity .2s ease; }
-.pd-panel > .pd-pending { visibility: hidden; animation: none; }
+.pd-panel > .pd-pending, .pd-tail > .pd-pending { visibility: hidden; animation: none; }
+/* how a panel ends: the waiting prompt, or what she ran for the photo. With a photo set, the photo's lines are always
+   laid out here, unseen, so rendering it doesn't make the terminal taller and push the toy down */
+.pd-tail { display: grid; }
+.pd-tail > * { grid-area: 1 / 1; min-width: 0; }
+.pd-tail > .pd-room { visibility: hidden; }
+/* asleep it keeps its size too: only the light goes */
+.pd-asleep .pd-panel { visibility: hidden; }
 .pd-p { margin: 0; color: #FAFAFC; white-space: pre-line; }
-.pd-p + .pd-p { margin-top: 10px; }
+.pd-p + .pd-p { margin-top: var(--t-para); }
+.pd-item + .pd-item { margin-top: var(--t-item); }
 .pd-tabs { display: flex; gap: 4px; margin-left: 14px; transition: opacity 1.2s ease; }
 .pd-tab {
     font: inherit; font-size: 14px; line-height: 1.5; color: #8B90A0;
@@ -961,11 +985,13 @@ const CSS = `
 .pd-asleep .pd-tab { transition-duration: 1.2s; }
 /* while a command is typed the caret holds still, the way it does in a terminal */
 .pd-caret.pd-solid { animation: none; }
-.pd-prompt { display: flex; gap: 8px; margin-bottom: 12px; }
-.pd-prompt.pd-trail { margin-top: 14px; margin-bottom: 0; }
+.pd-prompt { display: flex; gap: 8px; margin-bottom: var(--t-cmd); }
+.pd-prompt.pd-trail { margin-top: var(--t-cmd); margin-bottom: 0; }
 .pd-path { color: ${C.teal}; }
 .pd-cmd { color: #FAFAFC; }
-.pd-row { display: grid; grid-template-columns: 100px 1fr; gap: 8px; padding: 2px 0; }
+.pd-row { display: grid; grid-template-columns: var(--t-key) 1fr; gap: 8px; }
+.pd-row + .pd-row { margin-top: var(--t-row); }
+.pd-row + .pd-row.pd-more { margin-top: 4px; } /* a second line under the same word stays close to the first */
 .pd-k { color: #8B90A0; }
 .pd-v { color: #FAFAFC; }
 .pd-caret {
@@ -974,11 +1000,11 @@ const CSS = `
 }
 @keyframes pdBlink { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
 
-.pd-panel > * { animation: pdBootIn 0.32s ease both; }
+.pd-panel > :not(.pd-tail), .pd-tail > .pd-prompt, .pd-shot > * { animation: pdBootIn 0.32s ease both; }
 /* her photo: the command she ran, the dither working, then done */
-.pd-prompt.pd-render { margin-top: 14px; margin-bottom: 2px; }
+.pd-prompt.pd-render { margin-top: var(--t-cmd); margin-bottom: 4px; }
 .pd-prompt.pd-after { margin-top: 12px; margin-bottom: 0; }
-.pd-render .pd-cmd { min-height: 1.7em; }
+.pd-render .pd-cmd { min-height: 1.65em; }
 .pd-busy::after { content: "…"; display: inline-block; animation: pdBlink 0.5s infinite; }
 .pd-done { color: ${C.teal}; }
 .pd-photo {
@@ -993,7 +1019,10 @@ const CSS = `
 .pd-deck.pd-stacked .pd-cable-h { display: none; }
 .pd-deck.pd-stacked .pd-cable-v { display: block; }
 .pd-deck.pd-stacked .pd-port { display: none; }
-.pd-deck.pd-stacked .pd-terminal { width: 320px; }
+.pd-deck.pd-stacked .pd-terminal {
+    flex: none; width: 320px; min-width: 0;
+    --t-size: 14px; --t-cmd: 16px; --t-para: 12px; --t-item: 8px; --t-row: 8px;
+}
 
 .pd-bio {
     margin-top: 44px; text-align: center; /* clear of the deck's floor shadow */
@@ -1116,9 +1145,10 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
     // the terminal: whose output is up, the command being typed (null while none is) and the output fading out
     // before it. `runs` bumps when a command finishes, so its output boots in again
     const paras = (props.about || "").split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean)
-    const tabs = paras.length ? TABS : TABS.filter((x) => x.id === "log")
-    const [tabPick, setTab] = useState<Tab>(props.firstTab === "log" ? "log" : "about")
-    useEffect(() => setTab(props.firstTab === "log" ? "log" : "about"), [props.firstTab])
+    const items = (props.principles || "").split("\n").map((s) => s.trim()).filter(Boolean)
+    const tabs = TABS.filter((x) => x.id === "log" || (x.id === "about" ? paras : items).length > 0)
+    const [tabPick, setTab] = useState<Tab>(props.firstTab || "about")
+    useEffect(() => setTab(props.firstTab || "about"), [props.firstTab])
     const tab: Tab = tabs.some((x) => x.id === tabPick) ? tabPick : "log"
     const [typing, setTyping] = useState<{ cmd: string; n: number } | null>(null)
     const [fading, setFading] = useState<Tab | null>(null) // the output on its way out
@@ -1721,10 +1751,11 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
         if (asleep) return // the terminal is off; its tabs are too
         const id = ++termRun.current
         setTab(next)
-        const cmd = TABS.find((x) => x.id === next)!.cmd
+        const { cmd, keys = cmd.length } = TABS.find((x) => x.id === next)!
+        const tabKey = keys < cmd.length ? TYPE.tab : 0
         const pet = petRef.current
         if (pet && !pet.asleep && !stacked && sideRef.current === 0 && !busyRef.current)
-            lookAt(pet, 1, performance.now() + TYPE.fade + TYPE.wait + cmd.length * TYPE.letter + TYPE.enter + 400)
+            lookAt(pet, 1, performance.now() + TYPE.fade + TYPE.wait + keys * TYPE.letter + tabKey + TYPE.enter + 400)
         // a command already being typed is simply replaced; otherwise the output on screen fades first
         if (!typing) {
             if (!fading) setFading(tab)
@@ -1734,10 +1765,15 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
         setFading(null)
         setTyping({ cmd, n: 0 })
         await pause(TYPE.wait)
-        for (let i = 1; i <= cmd.length; i++) {
+        for (let i = 1; i <= keys; i++) {
             if (id !== termRun.current) return
             setTyping({ cmd, n: i })
             await pause(TYPE.letter * (0.75 + Math.random() * 0.5))
+        }
+        if (tabKey) {
+            await pause(tabKey)
+            if (id !== termRun.current) return
+            setTyping({ cmd, n: cmd.length })
         }
         await pause(TYPE.enter)
         if (id !== termRun.current) return
@@ -1951,7 +1987,7 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
         door.onDone()
     }
 
-    // the terminal's body: one panel per tab, stacked in one place so the box keeps the height of the taller one
+    // the terminal's body: one panel per tab, stacked in one place so the box keeps the height of the tallest one
     // and doesn't jump between tabs. Each panel boots in with a stagger; only the open one is seen
     const step = 55
     const arrow = <span style={{ color: arrowColor }}>&gt;</span>
@@ -1968,19 +2004,19 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
         const cls = pending ? " pd-pending" : ""
         return id === "log"
             ? LOG.map((row, idx) => (
-                  <div className={"pd-row" + cls} style={{ animationDelay: `${(idx + 1) * step}ms` }} key={`${runs}-${row.k}`}>
+                  <div className={"pd-row" + (row.k ? "" : " pd-more") + cls} style={{ animationDelay: `${(idx + 1) * step}ms` }} key={`${runs}-${row.k}`}>
                       <span className="pd-k">{row.k}</span>
                       <span className="pd-v">{row.v}</span>
                   </div>
               ))
-            : paras.map((para, idx) => (
-                  <p className={"pd-p" + cls} style={{ animationDelay: `${(idx + 1) * step}ms` }} key={`${runs}-p${idx}`}>
+            : (id === "about" ? paras : items).map((para, idx) => (
+                  <p className={"pd-p" + (id === "about" ? "" : " pd-item") + cls} style={{ animationDelay: `${(idx + 1) * step}ms` }} key={`${runs}-p${idx}`}>
                       {para}
                   </p>
               ))
     }
     // while her photo is up, the open panel ends with what she ran to make it
-    const renderRows: ReactNode[] = [
+    const renderRows = (shot: "typing" | "rendering" | "on", typed?: number): ReactNode[] => [
         line("render", " pd-render", null, <span className="pd-cmd">{`render ${PHOTO_FILE}`.slice(0, typed)}</span>),
         ...(shot === "typing"
             ? []
@@ -2019,9 +2055,14 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
                     </span>
                 )}
                 {out}
-                {on && shot !== "off" && !t
-                    ? renderRows
-                    : caretLine(`trail-${runs}`, " pd-trail" + (t ? " pd-pending" : ""), (out.length + 1) * step)}
+                <div className="pd-tail">
+                    {on && shot !== "off" && !t ? (
+                        <div className="pd-shot">{renderRows(shot, typed)}</div>
+                    ) : (
+                        caretLine(`trail-${runs}`, " pd-trail" + (t ? " pd-pending" : ""), (out.length + 1) * step)
+                    )}
+                    {hasPhoto ? <div className="pd-room" aria-hidden="true">{renderRows("on")}</div> : null}
+                </div>
             </div>
         )
     }
@@ -2370,7 +2411,7 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
                         ) : null}
                     </div>
                     <div className="pd-body" key={boot}>
-                        {asleep ? null : tabs.map(panel)}
+                        {tabs.map(panel)}
                     </div>
                 </div>
             </div>
@@ -2383,7 +2424,7 @@ function Peri(props: Props & { door?: { onDone: () => void; page: () => HTMLElem
 /**
  * @framerSupportedLayoutWidth any
  * @framerSupportedLayoutHeight auto
- * @framerIntrinsicWidth 796
+ * @framerIntrinsicWidth 850
  * @framerIntrinsicHeight 620
  */
 export default function PixelPet(props: Props) {
@@ -2487,6 +2528,7 @@ PixelPet.defaultProps = {
     winter: "off",
     winterMessage: WINTER_MESSAGE,
     about: ABOUT,
+    principles: PRINCIPLES,
     firstTab: "about",
 }
 
@@ -2525,16 +2567,24 @@ addPropertyControls(PixelPet, {
         title: "About",
         defaultValue: ABOUT,
         displayTextArea: true,
-        description: "whoami in the terminal. A blank line starts a new paragraph; empty leaves only the log",
+        description: "whoami in the terminal. A blank line starts a new paragraph; empty hides the tab",
+        hidden: (p) => p.frontDoor,
+    },
+    principles: {
+        type: ControlType.String,
+        title: "Principles",
+        defaultValue: PRINCIPLES,
+        displayTextArea: true,
+        description: "cat principles.txt in the terminal. One per line; empty hides the tab",
         hidden: (p) => p.frontDoor,
     },
     firstTab: {
         type: ControlType.Enum,
         title: "Opens on",
         defaultValue: "about",
-        options: ["about", "log"],
-        optionTitles: ["About", "Log"],
-        hidden: (p) => p.frontDoor || !p.about,
+        options: ["about", "log", "principles"],
+        optionTitles: ["About", "Log", "Principles"],
+        hidden: (p) => p.frontDoor || (!p.about && !p.principles),
     },
     message: {
         type: ControlType.String,
